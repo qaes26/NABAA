@@ -169,7 +169,13 @@ html, body {
 
 #launch-overlay.hidden {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  display: none;
+}
+
+#launch-overlay.hidden * {
+  pointer-events: none !important;
 }
 
 .launch-card {
@@ -819,13 +825,24 @@ html, body {
   }
 
   #paper-stage {
-    top: 142px;
-    bottom: 72px;
+    top: 138px;
+    bottom: 70px;
     left: 8px;
     right: 8px;
+    z-index: 22;
+    perspective: none;
+    touch-action: pan-y;
   }
   #paper-sheet {
+    display: block;
     border-radius: 18px;
+    transform-style: flat !important;
+    transform: none !important;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior-y: contain;
   }
   .sheet-tether-ring {
     top: 8px;
@@ -835,10 +852,11 @@ html, body {
   }
 
   #slide-viewport {
-    padding: 13px 13px 18px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
+    display: block;
+    height: auto;
+    min-height: 100%;
+    padding: 14px 14px 28px;
+    overflow: visible;
     touch-action: pan-y;
   }
   .slide-header {
@@ -850,7 +868,7 @@ html, body {
   .slide-title { font-size: 1.12rem; line-height: 1.28; }
   .slide-subtitle { font-size: 0.78rem; line-height: 1.4; }
   .slide-badge { font-size: 0.72rem; padding: 4px 10px; }
-  .slide-body { justify-content: flex-start; gap: 10px; }
+  .slide-body { display: block; height: auto; }
 
   .grid-2-asym,
   .grid-2-equal,
@@ -859,6 +877,7 @@ html, body {
   .refs-grid,
   .route-grid {
     grid-template-columns: 1fr;
+    height: auto !important;
     gap: 10px;
   }
 
@@ -2156,9 +2175,10 @@ html, body {
 
     // Beat 3: Full Page Unfolds Forward
     activeTl.call(function () {
+      paperStageEl.style.pointerEvents = 'auto';
       if (onRevealStart) onRevealStart();
     });
-    activeTl.to(paperSheetEl, { opacity: 1, scale: 1, rotateX: 0, duration: 0.28, ease: 'power2.out' });
+    activeTl.to(paperSheetEl, { opacity: 1, scale: 1, rotateX: 0, duration: 0.28, ease: 'power2.out', clearProps: 'transform' });
     activeTl.to(paperMat3D, { opacity: 0, duration: 0.22, ease: 'power1.out' }, '<0.04');
   }
 
@@ -2223,10 +2243,15 @@ html, body {
     ringInner.rotation.x += dt * 0.18;
 
     if (state.mode === 'cruise') {
-      const rx = (-state.smY * 1.6).toFixed(2);
-      const ry = (state.smX * 1.8).toFixed(2);
-      const fy = (Math.sin(state.time * 1.4) * 2.5).toFixed(2);
-      paperSheetEl.style.transform = 'translate3d(0,' + fy + 'px,0) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg)';
+      const isTouchOrSmall = window.innerWidth <= 860 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+      if (isTouchOrSmall) {
+        if (paperSheetEl.style.transform) paperSheetEl.style.transform = '';
+      } else {
+        const rx = (-state.smY * 1.6).toFixed(2);
+        const ry = (state.smX * 1.8).toFixed(2);
+        const fy = (Math.sin(state.time * 1.4) * 2.5).toFixed(2);
+        paperSheetEl.style.transform = 'translate3d(0,' + fy + 'px,0) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg)';
+      }
     }
 
     for (let i = 0; i < clouds.length; i++) {
@@ -2504,6 +2529,8 @@ html, body {
       <div class="slide-body">${s.html}</div>
     `;
     viewportEl.scrollTop = 0;
+    const sheetEl = document.getElementById('paper-sheet');
+    if (sheetEl) sheetEl.scrollTop = 0;
 
     const restartBtn = viewportEl.querySelector('[data-action="restart"]');
     if (restartBtn) {
@@ -2623,11 +2650,13 @@ html, body {
     }
   });
 
-  // Mouse Wheel Navigation (Desktop convenience)
+  // Mouse Wheel Navigation (Desktop convenience; allow card scroll when overflowing)
   let lastWheelAt = 0;
   window.addEventListener('wheel', function (e) {
     if (routeModal.classList.contains('open') || isTransitioning) return;
-    if (viewportEl.scrollHeight > viewportEl.clientHeight + 6) return; // allow card scroll on mobile/small viewports
+    const sheetEl = document.getElementById('paper-sheet');
+    if (viewportEl.scrollHeight > viewportEl.clientHeight + 6) return;
+    if (sheetEl && sheetEl.scrollHeight > sheetEl.clientHeight + 6) return;
     const now = Date.now();
     if (now - lastWheelAt < 850) return;
     if (Math.abs(e.deltaY) > 28) {
